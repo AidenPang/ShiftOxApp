@@ -252,6 +252,21 @@ class _CalendarPageState extends State<CalendarPage> {
                     ),
                 ],
               ),
+              floatingActionButton: FloatingActionButton.extended(
+                backgroundColor: Colors.orangeAccent,
+                foregroundColor: Colors.black,
+                onPressed: () => showModalBottomSheet(
+                  context: context,
+                  isScrollControlled: true,
+                  backgroundColor: Colors.transparent,
+                  builder: (context) => AiAssistantSheet(
+                    controller: _controller,
+                    selectedDateStr: dateString,
+                  ),
+                ),
+                icon: const Icon(Icons.auto_awesome),
+                label: const Text('牛馬總管', style: TextStyle(fontWeight: FontWeight.bold)),
+              ),
               bottomNavigationBar: SafeArea(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
