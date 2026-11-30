@@ -54,7 +54,7 @@ class GoogleDriveService {
       throw Exception("未登入 Google 帳號，無法存取雲端硬碟");
     }
 
-    final authClient = await account.authenticatedClient();
+    final authClient = await _googleSignIn.authenticatedClient();
     if (authClient == null) {
       throw Exception("無法取得 Google 認證授權，請重試登入");
     }

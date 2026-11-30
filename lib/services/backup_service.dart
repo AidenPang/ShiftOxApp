@@ -134,22 +134,17 @@ class BackupService {
   /// 📥 匯入本機備份：選取檔案並還原
   Future<int> pickAndRestoreBackup(ScheduleController controller) async {
     try {
-      final result = await FilePicker.platform.pickFiles(
+      final pickedFile = await FilePicker.pickFile(
         type: FileType.custom,
         allowedExtensions: ['json'],
       );
 
-      if (result == null || result.files.isEmpty) {
+      if (pickedFile == null) {
         return 0;
       }
 
-      final filePath = result.files.single.path;
-      if (filePath == null) {
-        throw Exception("無法取得檔案路徑");
-      }
-
-      final file = File(filePath);
-      final rawContent = await file.readAsString();
+      final bytes = await pickedFile.readAsBytes();
+      final rawContent = utf8.decode(bytes);
       return await restoreBackupFromJson(rawContent, controller);
     } catch (e) {
       debugPrint('還原備份失敗: $e');
