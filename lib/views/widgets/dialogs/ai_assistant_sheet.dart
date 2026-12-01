@@ -1,19 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../controllers/ai_chat_controller.dart';
 import '../../../controllers/schedule_controller.dart';
-import '../../../services/ai_chat_service.dart';
-
-/// 單筆聊天訊息資料模型
-class _ChatMessage {
-  final String text;
-  final bool isUser;
-  final bool isError;
-
-  const _ChatMessage({
-    required this.text,
-    required this.isUser,
-    this.isError = false,
-  });
-}
 
 /// 彈窗面板：「牛馬總管」AI 智慧助理對話介面
 class AiAssistantSheet extends StatefulWidget {
@@ -31,19 +18,10 @@ class AiAssistantSheet extends StatefulWidget {
 }
 
 class _AiAssistantSheetState extends State<AiAssistantSheet> {
-  late final AiChatService _chatService;
+  final AiChatController _chatController = AiChatController.instance;
   final TextEditingController _inputController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final FocusNode _inputFocusNode = FocusNode();
-
-  final List<_ChatMessage> _messages = [
-    const _ChatMessage(
-      text: '早安打工人！🌾 我是牛馬總管。\n你可以直接叫我改班表、記帳，或問我這個月賺了多少、盛飯幾次喔！',
-      isUser: false,
-    ),
-  ];
-
-  bool _isThinking = false;
 
   static const List<String> _quickPrompts = [
     '我這個月賺多少？',
@@ -55,18 +33,21 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
   @override
   void initState() {
     super.initState();
-    _chatService = AiChatService(
-      controller: widget.controller,
-      selectedDateStr: widget.selectedDateStr,
-    );
+    _chatController.addListener(_onChatUpdated);
+    _scrollToBottom();
   }
 
   @override
   void dispose() {
+    _chatController.removeListener(_onChatUpdated);
     _inputController.dispose();
     _scrollController.dispose();
     _inputFocusNode.dispose();
     super.dispose();
+  }
+
+  void _onChatUpdated() {
+    _scrollToBottom();
   }
 
   void _scrollToBottom() {
@@ -83,39 +64,17 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
 
   Future<void> _sendText([String? presetText]) async {
     final text = (presetText ?? _inputController.text).trim();
-    if (text.isEmpty || _isThinking) return;
+    if (text.isEmpty || _chatController.isThinking) return;
 
     if (presetText == null) {
       _inputController.clear();
     }
 
-    setState(() {
-      _messages.add(_ChatMessage(text: text, isUser: true));
-      _isThinking = true;
-    });
-    _scrollToBottom();
-
-    try {
-      final result = await _chatService.sendMessage(text);
-      if (!mounted) return;
-      setState(() {
-        _messages.add(_ChatMessage(text: result.reply, isUser: false));
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _messages.add(_ChatMessage(
-          text: '哎呀，總管連線閃神了：$e',
-          isUser: false,
-          isError: true,
-        ));
-      });
-    } finally {
-      if (mounted) {
-        setState(() => _isThinking = false);
-        _scrollToBottom();
-      }
-    }
+    await _chatController.sendMessage(
+      text: text,
+      scheduleController: widget.controller,
+      selectedDateStr: widget.selectedDateStr,
+    );
   }
 
   @override
@@ -123,50 +82,58 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     final sheetHeight = MediaQuery.of(context).size.height * 0.72;
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: bottomInset),
-      child: Container(
-        height: sheetHeight,
-        decoration: const BoxDecoration(
-          color: Color(0xFF1E1E1E),
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        ),
-        child: Column(
-          children: [
-            _buildHeader(),
-            const Divider(height: 1, color: Color(0xFF333333)),
-            Expanded(
-              child: ListView.builder(
-                controller: _scrollController,
-                padding: const EdgeInsets.all(14),
-                itemCount: _messages.length,
-                itemBuilder: (context, index) => _buildBubble(_messages[index]),
-              ),
+    return ListenableBuilder(
+      listenable: _chatController,
+      builder: (context, _) {
+        final messages = _chatController.messages;
+        final isThinking = _chatController.isThinking;
+
+        return Padding(
+          padding: EdgeInsets.only(bottom: bottomInset),
+          child: Container(
+            height: sheetHeight,
+            decoration: const BoxDecoration(
+              color: Color(0xFF1E1E1E),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
             ),
-            if (_messages.length == 1 && !_isThinking) _buildQuickChips(),
-            if (_isThinking)
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.orangeAccent),
-                    ),
-                    SizedBox(width: 8),
-                    Text('總管正在翻帳本處理中...', style: TextStyle(color: Colors.amberAccent, fontSize: 12)),
-                  ],
+            child: Column(
+              children: [
+                _buildHeader(isThinking),
+                const Divider(height: 1, color: Color(0xFF333333)),
+                Expanded(
+                  child: ListView.builder(
+                    controller: _scrollController,
+                    padding: const EdgeInsets.all(14),
+                    itemCount: messages.length,
+                    itemBuilder: (context, index) => _buildBubble(messages[index]),
+                  ),
                 ),
-              ),
-            _buildInputBar(),
-          ],
-        ),
-      ),
+                if (messages.length == 1 && !isThinking) _buildQuickChips(),
+                if (isThinking)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.orangeAccent),
+                        ),
+                        SizedBox(width: 8),
+                        Text('總管正在翻帳本處理中（關閉視窗仍會在背景完成）...', style: TextStyle(color: Colors.amberAccent, fontSize: 11.5)),
+                      ],
+                    ),
+                  ),
+                _buildInputBar(isThinking),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
-  Widget _buildHeader() {
+  Widget _buildHeader(bool isThinking) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 8, 10),
       child: Row(
@@ -187,6 +154,11 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
             ),
           ),
           IconButton(
+            tooltip: '清空對話紀錄',
+            icon: const Icon(Icons.delete_outline, color: Colors.grey, size: 20),
+            onPressed: isThinking ? null : _chatController.clearHistory,
+          ),
+          IconButton(
             icon: const Icon(Icons.close, color: Colors.grey),
             onPressed: () => Navigator.pop(context),
           ),
@@ -195,7 +167,7 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
     );
   }
 
-  Widget _buildBubble(_ChatMessage msg) {
+  Widget _buildBubble(AiChatMessage msg) {
     return Align(
       alignment: msg.isUser ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
@@ -241,7 +213,7 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
     );
   }
 
-  Widget _buildInputBar() {
+  Widget _buildInputBar(bool isThinking) {
     return SafeArea(
       top: false,
       child: Container(
@@ -274,10 +246,10 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
             ),
             const SizedBox(width: 6),
             IconButton(
-              onPressed: _isThinking ? null : () => _sendText(),
+              onPressed: isThinking ? null : () => _sendText(),
               icon: Icon(
                 Icons.send_rounded,
-                color: _isThinking ? Colors.grey : Colors.orangeAccent,
+                color: isThinking ? Colors.grey : Colors.orangeAccent,
               ),
             ),
           ],

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:google_generative_ai/google_generative_ai.dart'; // 💡 引入 Gemini SDK
+import 'ai_resilience.dart';
 import 'api_keys.dart';
 
 class AIService {
@@ -10,13 +11,7 @@ class AIService {
   /// 📸 核心任務：將傳入的圖片 Byte 送給 Gemini，解析出該日期「定」的班表
   Future<List<Map<String, dynamic>>> scanScheduleImage(Uint8List imageBytes, String targetYear) async {
     try {
-      // 1. 初始化 Gemini 3.6 Flash 引擎
-      final model = GenerativeModel(
-        model: 'gemini-3.6-flash', 
-        apiKey: _geminiApiKey,
-      );
-
-      // 2. 設定專屬「定」字過濾與店內規則 Prompt
+      // 1. 設定專屬「定」字過濾與店內規則 Prompt
       final prompt = '''
 你是「牛馬日誌 (ShiftOx)」 App 的專屬 AI 總管。
 這張排班表圖片包含了很多店員的班表。
@@ -55,8 +50,14 @@ class AIService {
         ])
       ];
 
-      // 3. 呼叫 API 並取得回應
-      final response = await model.generateContent(content);
+      // 3. 呼叫 API 並透過 503 自動重試與備援切換取得回應
+      final response = await AiResilience.runWithRetry((modelName) {
+        final model = GenerativeModel(
+          model: modelName,
+          apiKey: _geminiApiKey,
+        );
+        return model.generateContent(content);
+      });
       final String? jsonResult = response.text;
 
       if (jsonResult == null || jsonResult.isEmpty) {

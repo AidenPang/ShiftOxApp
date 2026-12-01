@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:table_calendar/table_calendar.dart';
 import 'package:image_picker/image_picker.dart';
+import '../controllers/ai_chat_controller.dart';
 import '../controllers/schedule_controller.dart';
 import '../models/schedule_model.dart';
 import 'widgets/dialogs.dart';
@@ -252,20 +253,35 @@ class _CalendarPageState extends State<CalendarPage> {
                     ),
                 ],
               ),
-              floatingActionButton: FloatingActionButton.extended(
-                backgroundColor: Colors.orangeAccent,
-                foregroundColor: Colors.black,
-                onPressed: () => showModalBottomSheet(
-                  context: context,
-                  isScrollControlled: true,
-                  backgroundColor: Colors.transparent,
-                  builder: (context) => AiAssistantSheet(
-                    controller: _controller,
-                    selectedDateStr: dateString,
-                  ),
-                ),
-                icon: const Icon(Icons.auto_awesome),
-                label: const Text('牛馬總管', style: TextStyle(fontWeight: FontWeight.bold)),
+              floatingActionButton: ListenableBuilder(
+                listenable: AiChatController.instance,
+                builder: (context, _) {
+                  final isAiThinking = AiChatController.instance.isThinking;
+                  return FloatingActionButton.extended(
+                    backgroundColor: Colors.orangeAccent,
+                    foregroundColor: Colors.black,
+                    onPressed: () => showModalBottomSheet(
+                      context: context,
+                      isScrollControlled: true,
+                      backgroundColor: Colors.transparent,
+                      builder: (context) => AiAssistantSheet(
+                        controller: _controller,
+                        selectedDateStr: dateString,
+                      ),
+                    ),
+                    icon: isAiThinking
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.black),
+                          )
+                        : const Icon(Icons.auto_awesome),
+                    label: Text(
+                      isAiThinking ? '總管處理中...' : '牛馬總管',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  );
+                },
               ),
               bottomNavigationBar: SafeArea(
                 child: Padding(

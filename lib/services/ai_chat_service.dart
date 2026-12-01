@@ -1,5 +1,6 @@
 import 'package:google_generative_ai/google_generative_ai.dart';
 import '../controllers/schedule_controller.dart';
+import 'ai_resilience.dart';
 import 'ai_tools.dart';
 import 'api_keys.dart';
 
@@ -14,22 +15,28 @@ class AiChatResult {
   });
 }
 
-/// 「牛馬總管」AI 對話服務（整合 Gemini 3.6 Flash 與 Function Calling）
+/// 「牛馬總管」AI 對話服務（整合 Gemini 3.6 Flash、Function Calling 與 503 自動重試備援）
 class AiChatService {
   final ScheduleController controller;
   final String selectedDateStr;
-  late final ChatSession _chat;
+  late String _activeModelName;
+  late ChatSession _chat;
 
   AiChatService({
     required this.controller,
     required this.selectedDateStr,
   }) {
+    _activeModelName = AiResilience.primaryModel;
+    _chat = _buildModel(_activeModelName).startChat();
+  }
+
+  GenerativeModel _buildModel(String modelName) {
     final now = DateTime.now();
     final todayStr =
         '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
 
-    final model = GenerativeModel(
-      model: 'gemini-3.6-flash',
+    return GenerativeModel(
+      model: modelName,
       apiKey: geminiApiKey,
       tools: AiTools.declarations,
       systemInstruction: Content.system('''
@@ -47,14 +54,24 @@ class AiChatService {
 3. 執行寫入工具成功後，請用簡短清楚的語氣向主人回報已更新的內容與影響的數據。
 '''),
     );
+  }
 
-    _chat = model.startChat();
+  /// 帶 503 重試與備援模型無縫切換的訊息發送
+  Future<GenerateContentResponse> _sendWithResilience(Content content) {
+    return AiResilience.runWithRetry((modelName) async {
+      if (modelName != _activeModelName) {
+        final savedHistory = _chat.history.toList();
+        _activeModelName = modelName;
+        _chat = _buildModel(modelName).startChat(history: savedHistory);
+      }
+      return _chat.sendMessage(content);
+    });
   }
 
   /// 發送訊息並自動處理多輪 Function Calling
   Future<AiChatResult> sendMessage(String userMessage) async {
     bool didMutate = false;
-    var response = await _chat.sendMessage(Content.text(userMessage));
+    var response = await _sendWithResilience(Content.text(userMessage));
 
     int rounds = 0;
     while (response.functionCalls.isNotEmpty && rounds < 5) {
@@ -70,7 +87,7 @@ class AiChatService {
         functionResponses.add(FunctionResponse(call.name, result));
       }
 
-      response = await _chat.sendMessage(
+      response = await _sendWithResilience(
         Content.functionResponses(functionResponses),
       );
     }
