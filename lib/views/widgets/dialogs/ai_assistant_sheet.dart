@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../controllers/ai_chat_controller.dart';
 import '../../../controllers/schedule_controller.dart';
+import '../../../services/voice_input_service.dart';
 
 /// 彈窗面板：「牛馬總管」AI 智慧助理對話介面
 class AiAssistantSheet extends StatefulWidget {
@@ -19,9 +20,11 @@ class AiAssistantSheet extends StatefulWidget {
 
 class _AiAssistantSheetState extends State<AiAssistantSheet> {
   final AiChatController _chatController = AiChatController.instance;
+  final VoiceInputService _voiceService = VoiceInputService();
   final TextEditingController _inputController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final FocusNode _inputFocusNode = FocusNode();
+  bool _isListening = false;
 
   static const List<String> _quickPrompts = [
     '我這個月賺多少？',
@@ -39,11 +42,44 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
 
   @override
   void dispose() {
+    _voiceService.cancel();
     _chatController.removeListener(_onChatUpdated);
     _inputController.dispose();
     _scrollController.dispose();
     _inputFocusNode.dispose();
     super.dispose();
+  }
+
+  Future<void> _toggleVoiceInput() async {
+    if (_chatController.isThinking) return;
+    if (_isListening) {
+      await _voiceService.stopListening();
+      return;
+    }
+
+    await _voiceService.startListening(
+      onPartialResult: (recognized) {
+        if (!mounted) return;
+        _inputController.text = recognized;
+        _inputController.selection = TextSelection.fromPosition(
+          TextPosition(offset: recognized.length),
+        );
+      },
+      onFinalResult: (finalText) {
+        if (!mounted) return;
+        _inputController.clear();
+        _sendText(finalText);
+      },
+      onError: (msg) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('🎤 語音辨識：$msg')),
+        );
+      },
+      onListeningChanged: (listening) {
+        if (mounted) setState(() => _isListening = listening);
+      },
+    );
   }
 
   void _onChatUpdated() {
@@ -217,13 +253,26 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
     return SafeArea(
       top: false,
       child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 8, 8, 10),
+        padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
         decoration: const BoxDecoration(
           color: Color(0xFF262626),
           border: Border(top: BorderSide(color: Color(0xFF333333))),
         ),
         child: Row(
           children: [
+            IconButton(
+              tooltip: _isListening ? '停止並送出' : '語音輸入',
+              onPressed: isThinking ? null : _toggleVoiceInput,
+              icon: CircleAvatar(
+                radius: 18,
+                backgroundColor: _isListening ? Colors.redAccent : const Color(0xFF333333),
+                child: Icon(
+                  _isListening ? Icons.stop_rounded : Icons.mic_rounded,
+                  color: _isListening ? Colors.white : Colors.orangeAccent,
+                  size: 20,
+                ),
+              ),
+            ),
             Expanded(
               child: TextField(
                 controller: _inputController,
@@ -232,8 +281,11 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
                 textInputAction: TextInputAction.send,
                 onSubmitted: (_) => _sendText(),
                 decoration: InputDecoration(
-                  hintText: '對牛馬總管說些什麼...',
-                  hintStyle: const TextStyle(color: Colors.grey, fontSize: 13),
+                  hintText: _isListening ? '🎤 正在聆聽中，請說話...' : '對牛馬總管說些什麼...',
+                  hintStyle: TextStyle(
+                    color: _isListening ? Colors.orangeAccent : Colors.grey,
+                    fontSize: 13,
+                  ),
                   filled: true,
                   fillColor: const Color(0xFF1A1A1A),
                   contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -244,7 +296,7 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
                 ),
               ),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 4),
             IconButton(
               onPressed: isThinking ? null : () => _sendText(),
               icon: Icon(
