@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../controllers/ai_chat_controller.dart';
 import '../../../controllers/schedule_controller.dart';
 import '../../../services/voice_input_service.dart';
+import 'ai_action_confirm_card.dart';
 
 /// 彈窗面板：「牛馬總管」AI 智慧助理對話介面
 class AiAssistantSheet extends StatefulWidget {
@@ -141,7 +142,7 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
                     controller: _scrollController,
                     padding: const EdgeInsets.all(14),
                     itemCount: messages.length,
-                    itemBuilder: (context, index) => _buildBubble(messages[index]),
+                    itemBuilder: (context, index) => _buildBubble(index, messages[index]),
                   ),
                 ),
                 if (messages.length == 1 && !isThinking) _buildQuickChips(),
@@ -203,7 +204,7 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
     );
   }
 
-  Widget _buildBubble(AiChatMessage msg) {
+  Widget _buildBubble(int index, AiChatMessage msg) {
     return Align(
       alignment: msg.isUser ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
@@ -216,13 +217,29 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
               : (msg.isError ? const Color(0xFF4A2020) : const Color(0xFF2C2C2C)),
           borderRadius: BorderRadius.circular(14),
         ),
-        child: Text(
-          msg.text,
-          style: TextStyle(
-            color: msg.isUser ? Colors.black : Colors.white,
-            fontSize: 13.5,
-            height: 1.4,
-          ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              msg.text,
+              style: TextStyle(
+                color: msg.isUser ? Colors.black : Colors.white,
+                fontSize: 13.5,
+                height: 1.4,
+              ),
+            ),
+            if (msg.pendingActions.isNotEmpty)
+              AiActionConfirmCard(
+                actions: msg.pendingActions,
+                status: msg.actionStatus,
+                onConfirm: () => _chatController.confirmMessageActions(
+                  index,
+                  widget.controller,
+                ),
+                onCancel: () => _chatController.cancelMessageActions(index),
+              ),
+          ],
         ),
       ),
     );

@@ -1,16 +1,17 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 
-/// Gemini AI 請求抗高併發與 503 / 429 容錯重試工具
+/// Gemini AI 請求抗高併發與 503 / 429 / 網路抖動容錯重試工具
 class AiResilience {
-  static const String primaryModel = 'gemini-4-hydrogen';
+  static const String primaryModel = 'gemini-3.5-flash-lite';
 
-  /// 兼顧「準確度」與「速度／每日高配額」的多層備援清單
+  /// 極速高配額為主、高精度接力的多層備援清單
   static const List<String> fallbackModels = [
-    'gemini-3.8-flash',
-    'gemini-3.6-flash',
-    'gemini-3.5-flash-lite', // 15 RPM / 500 RPD 極速高配額
     'gemini-3.1-flash-lite', // 15 RPM / 500 RPD 極速高配額
+    'gemini-3.8-flash',
+    'gemini-4-hydrogen',
+    'gemini-3.6-flash',
     'gemini-2.5-flash',
   ];
 
@@ -33,43 +34,64 @@ class AiResilience {
         msg.contains('resource exhausted');
   }
 
-  /// 執行 AI 請求：遇 503 短暫重試後切換、遇 429 立即切換下一個備援模型
+  /// 判斷是否為手機網路瞬間中斷或超時 (SocketException / errno = 103 / Timeout)
+  static bool isTransientNetwork(Object error) {
+    if (error is SocketException || error is TimeoutException) return true;
+    final msg = error.toString().toLowerCase();
+    return msg.contains('socketexception') ||
+        msg.contains('clientexception') ||
+        msg.contains('connection abort') ||
+        msg.contains('connection reset') ||
+        msg.contains('errno = 103') ||
+        msg.contains('timed out');
+  }
+
+  /// 執行 AI 請求：遇 503 / 網路抖動短暫重試後切換、遇 429 或超時立即切換下一個備援模型，總耗時上限 45 秒
   static Future<T> runWithRetry<T>(
     Future<T> Function(String modelName) action, {
     int maxRetriesPerModel = 1,
   }) async {
     final modelsToTry = [primaryModel, ...fallbackModels];
+    final stopwatch = Stopwatch()..start();
     Object? lastError;
 
     for (final modelName in modelsToTry) {
+      if (stopwatch.elapsed.inSeconds >= 45) {
+        debugPrint('⏱️ 已達總等待上限 45 秒，停止切換備援');
+        break;
+      }
+
       for (int attempt = 0; attempt <= maxRetriesPerModel; attempt++) {
         try {
-          return await action(modelName);
+          debugPrint('🤖 嘗試呼叫 [$modelName] (第 ${attempt + 1} 次)...');
+          final result = await action(modelName);
+          debugPrint('✅ [$modelName] 成功回應 (${stopwatch.elapsedMilliseconds}ms)');
+          return result;
         } catch (e) {
           lastError = e;
 
-          // 若達到每分鐘/每日配額上限 (429)，不浪費時間等待，直接切換下一條線路
-          if (isRateLimit429(e)) {
-            debugPrint('⚡ [$modelName] 達配額限制 (429)，立即切換備援模型...');
+          // 達配額上限 (429) 或請求超時 (TimeoutException)，直接切換下一個更快的模型
+          if (isRateLimit429(e) || e is TimeoutException) {
+            debugPrint('⚡ [$modelName] 達配額或超時 ($e)，立即切換備援模型...');
             break;
           }
 
-          if (!isTransient503(e)) {
+          if (!isTransient503(e) && !isTransientNetwork(e)) {
             rethrow;
           }
 
           if (attempt < maxRetriesPerModel) {
-            debugPrint('⚠️ [$modelName] 遭遇 503 擁擠，600ms 後快速重試...');
-            await Future.delayed(const Duration(milliseconds: 600));
+            debugPrint('⚠️ [$modelName] 遭遇暫時異常 ($e)，500ms 後快速重試...');
+            await Future.delayed(const Duration(milliseconds: 500));
           } else {
-            debugPrint('🔄 [$modelName] 重試仍 503，切換下一個備援模型...');
+            debugPrint('🔄 [$modelName] 重試仍失敗，切換下一個備援模型...');
           }
         }
       }
     }
 
     throw Exception(
-      '目前所有 AI 備援線路皆忙碌或達免費額度上限，請稍候再試！($lastError)',
+      '目前 AI 連線忙碌或網路無回應，請確認網路連線後再試！($lastError)',
     );
   }
 }

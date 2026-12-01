@@ -52,8 +52,8 @@ class VoiceInputService {
           listenMode: ListenMode.dictation,
           partialResults: true,
           cancelOnError: true,
-          listenFor: const Duration(seconds: 30),
-          pauseFor: const Duration(seconds: 3),
+          listenFor: const Duration(seconds: 60),
+          pauseFor: const Duration(seconds: 6),
         ),
       );
       return true;

@@ -8,6 +8,14 @@ import 'ai_tool_declarations.dart';
 class AiTools {
   static List<Tool> get declarations => AiToolDeclarations.declarations;
 
+  /// 判斷該工具是否會異動本地資料庫（寫入／修改／刪除皆需使用者確認）
+  static bool isWriteTool(String name) =>
+      name == 'upsert_work_shift' ||
+      name == 'delete_work_shift' ||
+      name == 'add_transaction' ||
+      name == 'edit_transaction' ||
+      name == 'delete_transaction';
+
   /// 執行 Gemini 呼叫的本地函式，並回傳 JSON 結果
   static Future<Map<String, Object?>> execute(
     String name,
@@ -17,8 +25,14 @@ class AiTools {
     switch (name) {
       case 'upsert_work_shift':
         return _handleUpsertWorkShift(args, controller);
+      case 'delete_work_shift':
+        return _handleDeleteWorkShift(args, controller);
       case 'add_transaction':
         return _handleAddTransaction(args, controller);
+      case 'edit_transaction':
+        return _handleEditTransaction(args, controller);
+      case 'delete_transaction':
+        return _handleDeleteTransaction(args, controller);
       case 'query_monthly_summary':
         return _handleQueryMonthlySummary(args, controller);
       case 'query_position_stats':
@@ -43,17 +57,19 @@ class AiTools {
     final shifts = existing?.getShiftsList() ?? [];
 
     if (replaceExisting && shifts.isNotEmpty) {
-      final firstShift = shifts[0];
+      final idx = (int.tryParse(args['index']?.toString() ?? '0') ?? 0)
+          .clamp(0, shifts.length - 1);
+      final targetShift = shifts[idx];
       final newPosition = args['position']?.toString().isNotEmpty == true
           ? args['position'].toString()
-          : (firstShift['position']?.toString() ?? '打工班');
+          : (targetShift['position']?.toString() ?? '打工班');
       final newStart = args['start_time']?.toString().isNotEmpty == true
           ? args['start_time'].toString()
-          : (firstShift['start_time']?.toString() ?? '17:00');
+          : (targetShift['start_time']?.toString() ?? '17:00');
 
       await controller.editWorkShift(
         date: date,
-        index: 0,
+        index: idx,
         newPosition: newPosition,
         newStart: newStart,
         newEnd: endTime,
@@ -63,6 +79,7 @@ class AiTools {
       return {
         'status': 'updated',
         'date': date,
+        'index': idx,
         'position': newPosition,
         'start_time': newStart,
         'end_time': endTime,
@@ -95,6 +112,19 @@ class AiTools {
     }
   }
 
+  static Future<Map<String, Object?>> _handleDeleteWorkShift(
+    Map<String, Object?> args,
+    ScheduleController controller,
+  ) async {
+    final date = args['date']?.toString() ?? '';
+    final index = int.tryParse(args['index']?.toString() ?? '');
+    if (date.length != 10 || index == null) {
+      return {'error': '日期或索引無效'};
+    }
+    await controller.deleteWorkShift(date: date, index: index);
+    return {'status': 'deleted', 'date': date, 'index': index};
+  }
+
   static Future<Map<String, Object?>> _handleAddTransaction(
     Map<String, Object?> args,
     ScheduleController controller,
@@ -121,6 +151,66 @@ class AiTools {
       'date': date,
       'title': title,
       'amount': amount,
+      'updated_current_cash': controller.currentCash,
+    };
+  }
+
+  static Future<Map<String, Object?>> _handleEditTransaction(
+    Map<String, Object?> args,
+    ScheduleController controller,
+  ) async {
+    final date = args['date']?.toString() ?? '';
+    final index = int.tryParse(args['index']?.toString() ?? '');
+    final newTitle = args['new_title']?.toString() ?? '未命名';
+    final newAmount = int.tryParse(args['new_amount']?.toString() ?? '0') ?? 0;
+    final isIncome = args['is_income'] == true;
+
+    if (date.length != 10 || index == null || newAmount <= 0) {
+      return {'error': '日期、索引或金額無效'};
+    }
+
+    await controller.editTransaction(
+      date: date,
+      index: index,
+      newTitle: newTitle,
+      newAmount: newAmount,
+      isIncome: isIncome,
+    );
+
+    return {
+      'status': 'updated',
+      'type': isIncome ? '收入' : '支出',
+      'date': date,
+      'index': index,
+      'new_title': newTitle,
+      'new_amount': newAmount,
+      'updated_current_cash': controller.currentCash,
+    };
+  }
+
+  static Future<Map<String, Object?>> _handleDeleteTransaction(
+    Map<String, Object?> args,
+    ScheduleController controller,
+  ) async {
+    final date = args['date']?.toString() ?? '';
+    final index = int.tryParse(args['index']?.toString() ?? '');
+    final isIncome = args['is_income'] == true;
+
+    if (date.length != 10 || index == null) {
+      return {'error': '日期或索引無效'};
+    }
+
+    await controller.deleteTransaction(
+      date: date,
+      index: index,
+      isIncome: isIncome,
+    );
+
+    return {
+      'status': 'deleted',
+      'type': isIncome ? '收入' : '支出',
+      'date': date,
+      'index': index,
       'updated_current_cash': controller.currentCash,
     };
   }
@@ -209,16 +299,19 @@ class AiTools {
       return {'date': date, 'shifts': [], 'expenses': [], 'incomes': [], 'note': '該日無任何紀錄'};
     }
 
+    List<Map<String, dynamic>> withIndex(List<Map<String, dynamic>> items) =>
+        List.generate(items.length, (i) => {'index': i, ...items[i]});
+
     final hours = controller.getDailyTotalHours(schedule);
     return {
       'date': date,
-      'shifts': schedule.getShiftsList(),
+      'shifts': withIndex(schedule.getShiftsList()),
       'total_hours': double.parse(hours.toStringAsFixed(2)),
       'estimated_daily_salary': (hours * controller.hourlyWage).round(),
       'expense_total': schedule.expenseAmount,
-      'expenses': schedule.getExpenseList(),
+      'expenses': withIndex(schedule.getExpenseList()),
       'income_total': schedule.incomeAmount,
-      'incomes': schedule.getIncomeList(),
+      'incomes': withIndex(schedule.getIncomeList()),
     };
   }
 }
