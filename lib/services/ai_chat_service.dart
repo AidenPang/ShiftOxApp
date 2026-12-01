@@ -88,7 +88,7 @@ class AiChatService {
       }
 
       response = await _sendWithResilience(
-        Content.functionResponses(functionResponses),
+        Content('user', functionResponses),
       );
     }
 

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 import 'schedule_model.dart';
@@ -33,7 +34,7 @@ class DatabaseHelper {
         await db.execute("ALTER TABLE schedules ADD COLUMN income_amount INTEGER DEFAULT 0");
         await db.execute("ALTER TABLE schedules ADD COLUMN income_note TEXT DEFAULT '[]'");
       } catch (e) {
-        print("收入欄位擴建略過：$e");
+        debugPrint("收入欄位擴建略過：$e");
       }
     }
     // 加上擴建排班 JSON 欄位的防彈邏輯
@@ -41,7 +42,7 @@ class DatabaseHelper {
       try {
         await db.execute("ALTER TABLE schedules ADD COLUMN shifts_note TEXT DEFAULT '[]'");
       } catch (e) {
-        print("排班欄位擴建略過：$e");
+        debugPrint("排班欄位擴建略過：$e");
       }
     }
   }

@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:table_calendar/table_calendar.dart';
 import 'package:image_picker/image_picker.dart';
-import '../controllers/ai_chat_controller.dart';
 import '../controllers/schedule_controller.dart';
 import '../models/schedule_model.dart';
+import 'widgets/ai_assistant_fab.dart';
+import 'widgets/calendar_bottom_bar.dart';
 import 'widgets/dialogs.dart';
 import 'widgets/finance_card.dart';
 import 'widgets/monthly_stats_bar.dart';
@@ -253,79 +254,13 @@ class _CalendarPageState extends State<CalendarPage> {
                     ),
                 ],
               ),
-              floatingActionButton: ListenableBuilder(
-                listenable: AiChatController.instance,
-                builder: (context, _) {
-                  final isAiThinking = AiChatController.instance.isThinking;
-                  return FloatingActionButton.extended(
-                    backgroundColor: Colors.orangeAccent,
-                    foregroundColor: Colors.black,
-                    onPressed: () => showModalBottomSheet(
-                      context: context,
-                      isScrollControlled: true,
-                      backgroundColor: Colors.transparent,
-                      builder: (context) => AiAssistantSheet(
-                        controller: _controller,
-                        selectedDateStr: dateString,
-                      ),
-                    ),
-                    icon: isAiThinking
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.black),
-                          )
-                        : const Icon(Icons.auto_awesome),
-                    label: Text(
-                      isAiThinking ? '總管處理中...' : '牛馬總管',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  );
-                },
+              floatingActionButton: AiAssistantFab(
+                controller: _controller,
+                dateString: dateString,
               ),
-              bottomNavigationBar: SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFFD0BCFF),
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          onPressed: () => showDialog(
-                            context: context,
-                            builder: (context) => WorkShiftDialog(controller: _controller, dateStr: dateString),
-                          ),
-                          icon: const Icon(Icons.access_time, color: Colors.black),
-                          label: const Text("新增工時", style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFFFFB4A9),
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          onPressed: () => showDialog(
-                            context: context,
-                            builder: (context) => ExpenseDialog(controller: _controller, dateStr: dateString),
-                          ),
-                          icon: const Icon(Icons.add_shopping_cart, color: Colors.black),
-                          label: const Text("新增記帳", style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+              bottomNavigationBar: CalendarBottomBar(
+                controller: _controller,
+                dateString: dateString,
               ),
             );
           },

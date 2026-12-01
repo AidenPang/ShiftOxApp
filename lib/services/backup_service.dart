@@ -105,6 +105,9 @@ class BackupService {
   /// 📤 匯出本機備份：打包所有資料並喚起系統分享面板
   Future<String?> exportBackup(BuildContext context) async {
     try {
+      final box = context.findRenderObject() as RenderBox?;
+      final originRect = box != null ? box.localToGlobal(Offset.zero) & box.size : null;
+
       final jsonString = await generateBackupJson();
 
       final now = DateTime.now();
@@ -115,13 +118,12 @@ class BackupService {
       final file = File('${tempDir.path}/$fileName');
       await file.writeAsString(jsonString, flush: true);
 
-      final box = context.findRenderObject() as RenderBox?;
-      final originRect = box != null ? box.localToGlobal(Offset.zero) & box.size : null;
-
-      await Share.shareXFiles(
-        [XFile(file.path)],
-        subject: '牛馬日誌資料備份 ($dateTag)',
-        sharePositionOrigin: originRect,
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(file.path)],
+          subject: '牛馬日誌資料備份 ($dateTag)',
+          sharePositionOrigin: originRect,
+        ),
       );
 
       return fileName;
