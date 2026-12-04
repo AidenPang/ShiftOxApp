@@ -96,14 +96,19 @@ class AiChatController extends ChangeNotifier {
   /// 確認執行該訊息夾帶的待寫入操作
   Future<void> confirmMessageActions(
     int messageIndex,
-    ScheduleController scheduleController,
-  ) async {
+    ScheduleController scheduleController, {
+    String? reloadDateStr,
+  }) async {
     if (messageIndex < 0 || messageIndex >= messages.length) return;
     final msg = messages[messageIndex];
     if (msg.actionStatus != AiActionStatus.pending) return;
 
     for (final action in msg.pendingActions) {
       await AiTools.execute(action.toolName, action.args, scheduleController);
+    }
+
+    if (reloadDateStr != null && reloadDateStr.length == 10) {
+      await scheduleController.loadScheduleByDate(reloadDateStr);
     }
 
     messages[messageIndex] = msg.copyWith(actionStatus: AiActionStatus.confirmed);

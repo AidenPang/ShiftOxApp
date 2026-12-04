@@ -236,6 +236,7 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
                 onConfirm: () => _chatController.confirmMessageActions(
                   index,
                   widget.controller,
+                  reloadDateStr: widget.selectedDateStr,
                 ),
                 onCancel: () => _chatController.cancelMessageActions(index),
               ),

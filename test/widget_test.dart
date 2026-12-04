@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shiftox/controllers/transaction_service.dart';
 import 'package:shiftox/models/schedule_model.dart';
 
 void main() {
@@ -84,6 +85,33 @@ void main() {
       expect(restoredModel.date, '2026-11-23');
       expect(restoredModel.expenseAmount, 200);
       expect(restoredModel.getShiftsList().first['position'], '晚班');
+    });
+
+    test('TransactionService must not leak fallbackSchedule across different dates', () {
+      final nov30Schedule = ScheduleModel(
+        date: '2026-11-30',
+        position: '',
+        startTime: '',
+        endTime: '',
+        shiftsNote: '[{"position":"代班","start_time":"17:00","end_time":"22:00"}]',
+      );
+
+      // 跨日（例如 12/01 資料庫尚無紀錄）絕不可繼承 11/30 的排班資料
+      final resolvedOtherDay = TransactionService.resolveSourceSchedule(
+        '2026-12-01',
+        null,
+        nov30Schedule,
+      );
+      expect(resolvedOtherDay, isNull);
+
+      // 同日才允許使用 fallbackSchedule
+      final resolvedSameDay = TransactionService.resolveSourceSchedule(
+        '2026-11-30',
+        null,
+        nov30Schedule,
+      );
+      expect(resolvedSameDay, isNotNull);
+      expect(resolvedSameDay!.getShiftsList().first['position'], '代班');
     });
   });
 }

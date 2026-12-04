@@ -11,6 +11,7 @@ import 'widgets/monthly_stats_bar.dart';
 import 'widgets/expense_list_view.dart';
 import 'widgets/shift_list_view.dart';
 import 'widgets/income_summary_card.dart';
+import 'widgets/shift_calendar_view.dart';
 
 class CalendarPage extends StatefulWidget {
   final ScheduleController controller; // 💡 接收外面傳進來的 Controller
@@ -117,29 +118,20 @@ class _CalendarPageState extends State<CalendarPage> {
                 children: [
                   Column(
                     children: [
-                      TableCalendar(
-                        firstDay: DateTime.utc(2026, 1, 1),
-                        lastDay: DateTime.utc(2030, 12, 31),
+                      ShiftCalendarView(
+                        controller: _controller,
+                        selectedDay: _selectedDay,
                         focusedDay: _focusedDay,
-                        selectedDayPredicate: (day) => isSameDay(_selectedDay, day),
-                        // 💡 1. 綁定日曆顯示格式
-                        calendarFormat: _calendarFormat,                     
-                        // 💡 2. 客製化切換按鈕的文字 (右上角的按鈕)
-                        availableCalendarFormats: const {
-                          CalendarFormat.month: '收起單週', // 處於月份狀態時，按鈕顯示「收起單週」
-                          CalendarFormat.week: '展開全部',  // 處於單週狀態時，按鈕顯示「展開全部」
-                        },
-                        // 💡 3. 當使用者點擊右上角切換按鈕時，觸發狀態更新
+                        calendarFormat: _calendarFormat,
                         onFormatChanged: (format) {
                           if (_calendarFormat != format) {
-                            setState(() {
-                              _calendarFormat = format;
-                            });
+                            setState(() => _calendarFormat = format);
                           }
                         },
                         onPageChanged: (focusedDay) {
-                          _focusedDay = focusedDay;
-                          String yearMonth = "${focusedDay.year}-${focusedDay.month.toString().padLeft(2, '0')}";
+                          setState(() => _focusedDay = focusedDay);
+                          final yearMonth =
+                              '${focusedDay.year}-${focusedDay.month.toString().padLeft(2, '0')}';
                           _controller.calculateMonthlyStats(yearMonth, shouldNotify: true);
                         },
                         onDaySelected: (selectedDay, focusedDay) {
@@ -147,16 +139,12 @@ class _CalendarPageState extends State<CalendarPage> {
                             _selectedDay = selectedDay;
                             _focusedDay = focusedDay;
                           });
-                          _loadCurrentDayData(); 
+                          _loadCurrentDayData();
                         },
-                        calendarStyle: CalendarStyle(
-                          todayDecoration: BoxDecoration(color: Theme.of(context).primaryColorLight, shape: BoxShape.circle),
-                          selectedDecoration: BoxDecoration(color: Theme.of(context).primaryColor, shape: BoxShape.circle),
-                        ),
                       ),
                       const Divider(height: 1),
                       MonthlyStatsBar(
-                        month: _selectedDay.month,
+                        month: _focusedDay.month,
                         totalSalary: _controller.monthlyTotalSalary,
                         totalExpense: _controller.monthlyTotalExpense,
                       ),

@@ -7,6 +7,9 @@ import 'finance_budget_manager.dart';
 import 'shift_schedule_service.dart';
 import 'transaction_service.dart';
 
+/// 日曆圓點標記類型
+enum CalendarMarkerType { shift, expense, income }
+
 /// 主狀態協調器：整合排班工時、每日收支、AI 圖片匯入與理財生存預算
 class ScheduleController extends ChangeNotifier {
   final DatabaseHelper _dbHelper = DatabaseHelper.instance;
@@ -20,22 +23,53 @@ class ScheduleController extends ChangeNotifier {
   ScheduleModel? currentSchedule;
   bool isLoading = false;
 
+  /// 日曆全月份事件快取（鍵為 YYYY-MM-DD，用於渲染跨月週視圖與月視圖圓點）
+  final Map<String, ScheduleModel> _calendarCache = {};
+
   int hourlyWage = 196;
   int monthlyTotalSalary = 0;
   int monthlyTotalExpense = 0;
 
   // ── 初始化與資料載入 ──
 
+  /// 查詢指定日期的日曆圓點標記
+  List<CalendarMarkerType> getMarkersForDate(String date) {
+    final model = _calendarCache[date];
+    if (model == null) return const [];
+    final markers = <CalendarMarkerType>[];
+    if (model.getShiftsList().isNotEmpty) markers.add(CalendarMarkerType.shift);
+    if (model.expenseAmount > 0 || model.getExpenseList().isNotEmpty) {
+      markers.add(CalendarMarkerType.expense);
+    }
+    if (model.incomeAmount > 0 || model.getIncomeList().isNotEmpty) {
+      markers.add(CalendarMarkerType.income);
+    }
+    return markers;
+  }
+
+  Future<void> _refreshCalendarCache() async {
+    final all = await _dbHelper.getAllSchedules();
+    _calendarCache
+      ..clear()
+      ..addEntries(all.map((s) => MapEntry(s.date, s)));
+  }
+
   Future<void> initSettingsAndStats(String yearMonth) async {
     hourlyWage = await _dbHelper.getHourlyWage();
-    await calculateMonthlyStats(yearMonth);
+    await Future.wait([
+      calculateMonthlyStats(yearMonth),
+      _refreshCalendarCache(),
+    ]);
   }
 
   Future<void> loadScheduleByDate(String date) async {
     hourlyWage = await _dbHelper.getHourlyWage();
     currentSchedule = await _dbHelper.getScheduleByDate(date);
     final String yearMonth = date.substring(0, 7);
-    await calculateMonthlyStats(yearMonth);
+    await Future.wait([
+      calculateMonthlyStats(yearMonth),
+      _refreshCalendarCache(),
+    ]);
     isLoading = false;
     notifyListeners();
   }
@@ -120,7 +154,7 @@ class ScheduleController extends ChangeNotifier {
       itemTitle: itemTitle,
       itemAmount: itemAmount,
       isIncome: isIncome,
-      fallbackSchedule: currentSchedule,
+      fallbackSchedule: currentSchedule?.date == date ? currentSchedule : null,
     );
     await loadScheduleByDate(date);
     await adjustCurrentCash(cashDelta);

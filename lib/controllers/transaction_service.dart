@@ -8,6 +8,19 @@ class TransactionService {
 
   TransactionService(this._dbHelper);
 
+  /// 安全解析該日期的來源資料（嚴禁把其他日期的暫存資料當成 fallback 跨日複製）
+  static ScheduleModel? resolveSourceSchedule(
+    String targetDate,
+    ScheduleModel? dbSchedule,
+    ScheduleModel? fallbackSchedule,
+  ) {
+    if (dbSchedule != null) return dbSchedule;
+    if (fallbackSchedule != null && fallbackSchedule.date == targetDate) {
+      return fallbackSchedule;
+    }
+    return null;
+  }
+
   /// 新增收支明細，並回傳需調整的現金差額
   Future<int> addTransaction({
     required String date,
@@ -17,7 +30,7 @@ class TransactionService {
     ScheduleModel? fallbackSchedule,
   }) async {
     final dbSchedule = await _dbHelper.getScheduleByDate(date);
-    final source = dbSchedule ?? fallbackSchedule;
+    final source = resolveSourceSchedule(date, dbSchedule, fallbackSchedule);
     final String migratedShifts = jsonEncode(source?.getShiftsList() ?? []);
 
     final List<Map<String, dynamic>> currentList = isIncome
