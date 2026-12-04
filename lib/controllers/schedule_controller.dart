@@ -3,6 +3,7 @@ import 'package:image_picker/image_picker.dart';
 import '../models/database_helper.dart';
 import '../models/schedule_model.dart';
 import '../services/ai_service.dart';
+import '../services/notification_service.dart';
 import 'finance_budget_manager.dart';
 import 'shift_schedule_service.dart';
 import 'transaction_service.dart';
@@ -54,12 +55,24 @@ class ScheduleController extends ChangeNotifier {
       ..addEntries(all.map((s) => MapEntry(s.date, s)));
   }
 
+  Future<void> _syncRemindersSafely() async {
+    try {
+      await NotificationService.instance.syncReminders(
+        allSchedules: _calendarCache.values.toList(),
+      );
+    } catch (e) {
+      debugPrint('提醒排程同步略過：$e');
+    }
+  }
+
   Future<void> initSettingsAndStats(String yearMonth) async {
     hourlyWage = await _dbHelper.getHourlyWage();
     await Future.wait([
       calculateMonthlyStats(yearMonth),
       _refreshCalendarCache(),
     ]);
+    await NotificationService.instance.requestPermissions();
+    await _syncRemindersSafely();
   }
 
   Future<void> loadScheduleByDate(String date) async {
@@ -117,6 +130,7 @@ class ScheduleController extends ChangeNotifier {
       endTime: endTime,
     );
     await loadScheduleByDate(date);
+    await _syncRemindersSafely();
   }
 
   Future<void> editWorkShift({
@@ -134,11 +148,13 @@ class ScheduleController extends ChangeNotifier {
       newEnd: newEnd,
     );
     await loadScheduleByDate(date);
+    await _syncRemindersSafely();
   }
 
   Future<void> deleteWorkShift({required String date, required int index}) async {
     await _shiftService.deleteWorkShift(date: date, index: index);
     await loadScheduleByDate(date);
+    await _syncRemindersSafely();
   }
 
   // ── 每日收支委派 ──
@@ -158,6 +174,7 @@ class ScheduleController extends ChangeNotifier {
     );
     await loadScheduleByDate(date);
     await adjustCurrentCash(cashDelta);
+    await _syncRemindersSafely();
   }
 
   Future<void> editTransaction({
@@ -177,6 +194,7 @@ class ScheduleController extends ChangeNotifier {
     if (cashDelta == null) return;
     await loadScheduleByDate(date);
     await adjustCurrentCash(cashDelta);
+    await _syncRemindersSafely();
   }
 
   Future<void> deleteTransaction({
@@ -192,6 +210,7 @@ class ScheduleController extends ChangeNotifier {
     if (cashDelta == null) return;
     await loadScheduleByDate(date);
     await adjustCurrentCash(cashDelta);
+    await _syncRemindersSafely();
   }
 
   // ── AI 拍照 / 相簿班表導入 ──
@@ -232,6 +251,7 @@ class ScheduleController extends ChangeNotifier {
       }
 
       await loadScheduleByDate(currentDate);
+      await _syncRemindersSafely();
       return importedSchedules;
     } catch (e) {
       if (context.mounted) {

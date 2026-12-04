@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'services/notification_service.dart';
 import 'views/main_page.dart'; // 💡 引入剛剛寫好的 View 畫面
 
-void main() {
+Future<void> main() async {
   // 確保 Flutter 積木引擎與原生元件（如 SQLite 底層）初始化完畢
   WidgetsFlutterBinding.ensureInitialized();
+  await NotificationService.instance.init();
   runApp(const ShiftOxApp());
 }
 

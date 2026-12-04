@@ -80,9 +80,17 @@ class _CalendarPageState extends State<CalendarPage> {
 
             return Scaffold(
               appBar: AppBar(
-                title: const Text('🌾 牛馬日誌 (ShiftOx)', style: TextStyle(fontWeight: FontWeight.bold)),
-                centerTitle: true,
+                title: const Text('🌾 牛馬日誌', style: TextStyle(fontWeight: FontWeight.bold)),
+                centerTitle: false,
                 actions: [
+                  IconButton(
+                    icon: const Icon(Icons.notifications_none_rounded),
+                    tooltip: "智慧提醒設定",
+                    onPressed: () => showDialog(
+                      context: context,
+                      builder: (context) => const ReminderDialog(),
+                    ),
+                  ),
                   IconButton(
                     icon: const Icon(Icons.monetization_on_outlined),
                     tooltip: "設定時薪",
